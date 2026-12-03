@@ -27,6 +27,19 @@ from plyfile import PlyData, PlyElement
 
 import contextlib, time
 
+# Upper bound on the (rows x reference points) float32 matrix built by torch.cdist
+# when mapping points to their nearest voxel: 1e9 entries ~= 4 GB.
+CDIST_MAX_ELEMENTS = 1_000_000_000
+
+
+def cdist_chunk_rows(chunk, n_ref, max_elements=CDIST_MAX_ELEMENTS):
+    """Rows per torch.cdist block: `chunk`, reduced so one block stays within `max_elements`.
+
+    The nearest-neighbour result is independent per row, so smaller blocks give identical
+    output; this only prevents CUDA OOM on dense regions with many reference points.
+    """
+    return max(1, min(int(chunk), int(max_elements // max(1, int(n_ref)))))
+
 class UnionFind:
     def __init__(self, n):
         self.parent = list(range(n))
@@ -2338,7 +2351,7 @@ class ForAINetV2OneFormer3D_XAwarequery(Base3DDetector):
                 #########print(f"u net heads: {(t5 - t4_4)*1000:.0f} ms")  
                 with torch.no_grad():
                     nn_idx_pc1 = []                
-                    chunk = self.chunk
+                    chunk = cdist_chunk_rows(self.chunk, pc3.shape[0])
                     for ss in range(0, pc1.shape[0], chunk):
                         ee = min(ss + chunk, pc1.shape[0])
                         nn_idx_pc1.append(
@@ -3358,6 +3371,7 @@ class ForAINetV2OneFormer3D_XAwarequery(Base3DDetector):
 
         K, N3  = preds.shape
         N1     = pc1.size(0)
+        chunk  = cdist_chunk_rows(chunk, pc3.shape[0])
         out    = torch.empty((K, N1), dtype=preds.dtype, device=preds.device)
 
         for s in range(0, N1, chunk):
@@ -3381,6 +3395,7 @@ class ForAINetV2OneFormer3D_XAwarequery(Base3DDetector):
 
         K, N3 = preds.shape
         N1    = pc1.shape[0]
+        chunk = cdist_chunk_rows(chunk, pc3.shape[0])
         out   = torch.empty((K, N1), dtype=preds.dtype, device=preds.device)
 
         for s in range(0, N1, chunk):

@@ -22,6 +22,10 @@
 
 - Requires a **high-memory GPU**, preferably **NVIDIA A100**.
 - Only **single-GPU** inference is supported.
+- Pick the GPU with `GPU_ID` (e.g. `sudo GPU_ID=1 bash run_docker_locally.sh`); default is all GPUs.
+- The nearest-voxel mapping (`torch.cdist`) now shrinks its row chunk automatically so one block
+  stays under ~4 GB (`CDIST_MAX_ELEMENTS` in `oneformer3d/oneformer3d.py`), which prevents the
+  out-of-memory crash on dense regions without changing results.
 - If you still get **CUDA out of memory**, reduce the `chunk` size in the config:
 
 Edit:
@@ -145,4 +149,17 @@ sudo bash run_docker_locally.sh
 
 # Output:
 # /YOUR/PATH/FF3D_oracle/bucket_out_folder/output.zip
+```
+
+---
+
+## 9. Dense maps, label upsampling and uncleaned maps
+
+`tools/postprocess/` runs FF3D on a thinned copy of a dense cloud and copies the labels
+back onto every original point (in the input's coordinate frame), and can also label the
+uncleaned GLIM `map.pcd`. It also explains running two GPUs side by side.
+See [tools/postprocess/README.md](tools/postprocess/README.md).
+
+```bash
+tools/postprocess/run_thinned.sh /data/scan/map_clean.ply /data/results/scan scan
 ```

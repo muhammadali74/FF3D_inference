@@ -22,6 +22,12 @@ CONTAINER_OUTPUT_DIR="/workspace/work_dirs/output"
 SHM_SIZE="${SHM_SIZE:-128g}"
 HOST_SSH_PORT="${HOST_SSH_PORT:-49218}"
 
+# GPU(s) the container may use: "all", or an index / comma list such as 1 or 0,1.
+# To run two maps at once, give each run its own GPU_ID, CONTAINER_NAME, HOST_SSH_PORT,
+# bucket folders and repo copy (runs write intermediate data under data/ForAINetV2).
+GPU_ID="${GPU_ID:-all}"
+if [[ "${GPU_ID}" == "all" ]]; then GPUS_ARG="all"; else GPUS_ARG="\"device=${GPU_ID}\""; fi
+
 # Build/Run policies: auto|always|never
 REBUILD_IMAGE="${REBUILD_IMAGE:-auto}"
 RECREATE_CONTAINER="${RECREATE_CONTAINER:-auto}"
@@ -66,7 +72,7 @@ echo "[2/5] Ensure container: ${CONTAINER_NAME}"
 
 run_container () {
   docker run -d \
-    --gpus all \
+    --gpus "${GPUS_ARG}" \
     --shm-size="${SHM_SIZE}" \
     -p "127.0.0.1:${HOST_SSH_PORT}:22" \
     --name "${CONTAINER_NAME}" \
