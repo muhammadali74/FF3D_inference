@@ -44,6 +44,18 @@ py () {
 
 log () { echo "[$(date -u +%H:%M:%S)] $*"; }
 
+# The FF3D container runs as root, so files it leaves in the bucket folders are
+# root-owned and cannot be removed from the host without sudo. Clean them through
+# the image instead, and hand the folders (and results) back to the calling user.
+buckets_as_root () {
+  docker run --rm -v "$BIN:/in" -v "$BOUT:/out" --entrypoint bash "$IMG" -c "$1"
+}
+give_back="chown -R $(id -u):$(id -g) /in /out"
+
+# Clear previous inputs and outputs (placeholder .txt files are kept).
+buckets_as_root "find /in -maxdepth 1 -type f \( -iname '*.ply' -o -iname '*.las' -o -iname '*.laz' -o -iname '*.zip' \) -delete;
+  find /out -mindepth 1 -maxdepth 1 ! -name output_folder_bucket.txt -exec rm -rf {} +; $give_back"
+
 log "$NAME: input $IN"
 if [[ "$VOXEL" == 0 ]]; then
   cp "$IN" "$BIN/$NAME.ply.tmp"
@@ -51,13 +63,13 @@ else
   py "$HERE/thin.py" "$IN" "$OUT/${NAME}_thin.ply" "$VOXEL"
   mv "$OUT/${NAME}_thin.ply" "$BIN/$NAME.ply.tmp"
 fi
-rm -f "$BIN"/*.ply "$BIN"/*.las "$BIN"/*.laz; rm -rf "${BOUT:?}"/*
 mv "$BIN/$NAME.ply.tmp" "$BIN/$NAME.ply"
 
 log "$NAME: running FF3D on GPU $GPU_ID (log: $OUT/log_$NAME.txt)"
 ( cd "$FF3D" && GPU_ID=$GPU_ID CONTAINER_NAME="ff3d-gpu$GPU_ID" HOST_SSH_PORT=$((49220 + GPU_ID)) IMAGE_NAME="$IMG" \
     REBUILD_IMAGE=never RECREATE_CONTAINER=always SKIP_PROVISION=true SKIP_PREPROCESS=true \
     HOST_BUCKET_IN="$BIN" HOST_BUCKET_OUT="$BOUT" bash run_docker_locally.sh ) > "$OUT/log_$NAME.txt" 2>&1 || true
+buckets_as_root "$give_back"
 ZIP=$(ls "$BOUT"/*.zip 2>/dev/null | head -1 || true)
 if [[ -z "$ZIP" ]] || grep -q Traceback "$OUT/log_$NAME.txt"; then
   log "$NAME: FF3D FAILED, see $OUT/log_$NAME.txt"; exit 2
