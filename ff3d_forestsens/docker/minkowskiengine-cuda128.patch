@@ -1,0 +1,24 @@
+diff --git a/src/coordinate_map_gpu.cuh b/src/coordinate_map_gpu.cuh
+index 15228c4..7469dea 100644
+--- a/src/coordinate_map_gpu.cuh
++++ b/src/coordinate_map_gpu.cuh
+@@ -136,9 +136,16 @@ public:
+       LOG_DEBUG("Reserve map of",
+                 compute_hash_table_size(size, m_hashtable_occupancy),
+                 "for concurrent_unordered_map of size", size);
+-      m_map = map_type::create(
+-          compute_hash_table_size(size, m_hashtable_occupancy),
+-          m_unused_element, m_unused_key, m_hasher, m_equal, m_map_allocator);
++      // CUDA >= 12.8: assigning unique_ptr -> shared_ptr makes libstdc++ call an
++      // unqualified __to_address() that is ambiguous with cuda::std::__to_address.
++      // Build the shared_ptr from the raw pointer + deleter instead (same ownership).
++      {
++        auto created = map_type::create(
++            compute_hash_table_size(size, m_hashtable_occupancy),
++            m_unused_element, m_unused_key, m_hasher, m_equal, m_map_allocator);
++        auto deleter = created.get_deleter();
++        m_map = std::shared_ptr<map_type>(created.release(), std::move(deleter));
++      }
+       LOG_DEBUG("Done concurrent_unordered_map creation");
+       CUDA_TRY(cudaStreamSynchronize(0));
+       m_capacity = size;

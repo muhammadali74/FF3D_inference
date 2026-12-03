@@ -35,24 +35,12 @@ else
   # Find python executable
   PY=$(command -v python || command -v python3)
 
-  echo "[3.1] Check torch_points_kernels import"
-  if ! "$PY" - <<'PYCODE'
-try:
-    from torch_points_kernels import instance_iou
-    print("tpk ok")
-except Exception as e:
-    print("tpk import failed:", e)
-    raise SystemExit(1)
+  echo "[3.1] Verify pinned CUDA extensions (installed in the image; never reinstalled at runtime)"
+  "$PY" - <<'PYCODE'
+import torch, torch_cluster, torch_scatter, torch_points_kernels, MinkowskiEngine, spconv.pytorch, segmentator, laspy
+from torch_points_kernels import instance_iou
+print("torch", torch.__version__, "| torch_cluster", torch_cluster.__version__, "| CUDA available:", torch.cuda.is_available())
 PYCODE
-  then
-    echo "  -> reinstall torch-points-kernels==0.7.0"
-    pip uninstall -y torch-points-kernels || true
-    pip install --no-deps --no-cache-dir torch-points-kernels==0.7.0
-  fi
-
-  echo "[3.2] Reinstall torch-cluster"
-  pip uninstall -y torch-cluster || true
-  pip install --no-deps --no-cache-dir torch-cluster
 
   echo "[3.3] Replace patched files if present"
   SITE_PKGS=$("$PY" - <<'PYCODE'
@@ -88,9 +76,7 @@ if [[ "${SKIP_PREPROCESS:-false}" == "true" ]]; then
 else
   echo "[4] Data preprocessing with laspy (install only, scripts optional)"
 
-  # Step 1: install laspy + lazrs
-  pip install -q laspy
-  pip install -q "laspy[lazrs]"
+  # laspy[lazrs] is installed (pinned) in the image; nothing to install here.
 
   # Step 2/3: if you later really want to run these, uncomment:
   # cd "${WORK_DIR}/data/ForAINetV2"

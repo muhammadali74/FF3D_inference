@@ -1,0 +1,13 @@
+# Keep weights, point clouds and generated data out of the image
+**/__pycache__
+**/*.pyc
+work_dirs/**/*.pth
+work_dirs/output/*
+data/ForAINetV2/test_data/*
+data/ForAINetV2/points
+data/ForAINetV2/instance_mask
+data/ForAINetV2/semantic_mask
+data/ForAINetV2/forainetv2_instance_data
+**/*.las
+**/*.laz
+**/*.zip

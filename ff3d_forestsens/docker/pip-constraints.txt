@@ -1,0 +1,5 @@
+# Applied to every pip install in the image (including build environments).
+setuptools<70
+numpy==1.24.4
+torch==2.7.1+cu128
+torchvision==0.22.1+cu128

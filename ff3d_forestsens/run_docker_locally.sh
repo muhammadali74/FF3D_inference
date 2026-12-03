@@ -4,15 +4,15 @@ set -euo pipefail
 ############################################
 # Config (overridable via environment variables)
 ############################################
-IMAGE_NAME="${IMAGE_NAME:-forestformer-forestsens-image}"
+IMAGE_NAME="${IMAGE_NAME:-ff3d:cu128}"
 CONTAINER_NAME="${CONTAINER_NAME:-forestformer-forestsens-container}"
 
 # Your project directory (must contain run_oracle_pipeline.sh, tools, replace_mmdetection_files, etc.)
 HOST_PROJECT_DIR="${HOST_PROJECT_DIR:-$(pwd)}"
 
 # Bucket in/out on the host
-HOST_BUCKET_IN="${HOST_BUCKET_IN:-/app/code_binbin/FF3D_oracle/bucket_in_folder}"
-HOST_BUCKET_OUT="${HOST_BUCKET_OUT:-/app/code_binbin/FF3D_oracle/bucket_out_folder}"
+HOST_BUCKET_IN="${HOST_BUCKET_IN:-$(cd "$(dirname "$0")/.." && pwd)/FF3D_oracle/bucket_in_folder}"
+HOST_BUCKET_OUT="${HOST_BUCKET_OUT:-$(cd "$(dirname "$0")/.." && pwd)/FF3D_oracle/bucket_out_folder}"
 
 # Mount targets inside the container (aligned with code/README)
 CONTAINER_TEST_DATA="/workspace/data/ForAINetV2/test_data"
@@ -118,24 +118,12 @@ set -euo pipefail
 # Find python executable
 PY=$(command -v python || command -v python3)
 
-echo "[Step 2] Check torch_points_kernels import"
-if ! "$PY" - <<'"PYCODE"'
-try:
-    from torch_points_kernels import instance_iou
-    print("tpk ok")
-except Exception as e:
-    print("tpk import failed:", e)
-    raise SystemExit(1)
+echo "[Step 2] Verify pinned CUDA extensions (installed in the image; never reinstalled at runtime)"
+"$PY" - <<'"PYCODE"'
+import torch, torch_cluster, torch_scatter, torch_points_kernels, MinkowskiEngine, spconv.pytorch, segmentator, laspy
+from torch_points_kernels import instance_iou
+print("torch", torch.__version__, "| torch_cluster", torch_cluster.__version__, "| CUDA available:", torch.cuda.is_available())
 PYCODE
-then
-  echo "  -> reinstall torch-points-kernels==0.7.0"
-  pip uninstall -y torch-points-kernels || true
-  pip install --no-deps --no-cache-dir torch-points-kernels==0.7.0
-fi
-
-echo "[Step 3] Reinstall torch-cluster"
-pip uninstall -y torch-cluster || true
-pip install --no-deps --no-cache-dir torch-cluster
 
 echo "[Step 4] Replace patched files if present"
 SITE_PKGS=$("$PY" - <<'"PYCODE"'
@@ -175,9 +163,7 @@ else
 set -euo pipefail
 # cd /workspace/data/ForAINetV2
 
-# Step 1: install laspy + lazrs
-pip install -q laspy
-pip install -q "laspy[lazrs]"
+# laspy[lazrs] is installed (pinned) in the image; nothing to install here.
 
 # Step 2: run data loader script (generates forainetv2_instance_data)
 # python batch_load_ForAINetV2_data.py
